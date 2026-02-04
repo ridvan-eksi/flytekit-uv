@@ -116,17 +116,23 @@ class UvImageBuilder(ImageSpecBuilder):
                         )
 
             # Define the base image
-            base_image = DEFAULT_UV_IMAGE
-            if image_spec.base_image:
-                raise NotImplementedError(
-                    f"Only support default uv image {image_spec.base_image} for now"
-                )
+            use_custom_base = bool(image_spec.base_image)
+            base_image = image_spec.base_image if use_custom_base else DEFAULT_UV_IMAGE
 
             # Construct the Dockerfile content
-            dockerfile_content = [
-                f"FROM {base_image}",
-                "WORKDIR /root",
-            ]
+            dockerfile_content = []
+
+            if use_custom_base:
+                # Multi-stage: copy uv from official image into custom base
+                dockerfile_content.append(f"FROM {DEFAULT_UV_IMAGE} AS uv")
+                dockerfile_content.append(f"FROM {base_image}")
+                dockerfile_content.append(
+                    "COPY --from=uv /usr/local/bin/uv /usr/local/bin/uvx /bin/"
+                )
+            else:
+                dockerfile_content.append(f"FROM {base_image}")
+
+            dockerfile_content.append("WORKDIR /root")
 
             # Add any apt packages
             if image_spec.apt_packages:

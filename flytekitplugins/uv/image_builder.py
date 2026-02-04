@@ -123,11 +123,17 @@ class UvImageBuilder(ImageSpecBuilder):
             dockerfile_content = []
 
             if use_custom_base:
-                # Multi-stage: copy uv from official image into custom base
-                dockerfile_content.append(f"FROM {DEFAULT_UV_IMAGE} AS uv")
-                dockerfile_content.append(f"FROM {base_image}")
-                dockerfile_content.append(
-                    "COPY --from=uv /usr/local/bin/uv /usr/local/bin/uvx /bin/"
+                # Install uv using the official installer script
+                # https://docs.astral.sh/uv/guides/integration/docker/#installing-uv
+                dockerfile_content.extend(
+                    [
+                        f"FROM {base_image}",
+                        "USER root",
+                        "RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates",  # noqa: E501
+                        "ADD https://astral.sh/uv/install.sh /uv-installer.sh",
+                        "RUN sh /uv-installer.sh && rm /uv-installer.sh",
+                        'ENV PATH="/root/.local/bin/:$PATH"',
+                    ]
                 )
             else:
                 dockerfile_content.append(f"FROM {base_image}")
@@ -141,6 +147,10 @@ class UvImageBuilder(ImageSpecBuilder):
                     + " ".join(image_spec.apt_packages)
                     + " && rm -rf /var/lib/apt/lists/*"
                 )
+
+            # Switch back to non-root user after system installations
+            if use_custom_base:
+                dockerfile_content.append("USER flytekit")
 
             # Set user defined env vars
             if image_spec.env:
